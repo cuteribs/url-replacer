@@ -1,13 +1,14 @@
 <!doctype html>
 <meta charset="utf-8">
 <title>URL Replacer</title>
+<link rel="icon" href="icon.svg">
 <style>
   :root { --fg: #09090b; --muted: #71717a; --border: #e4e4e7; --bg-muted: #f4f4f5; --primary: #18181b; --danger: #dc2626; --ok: #16a34a; }
   * { box-sizing: border-box; }
   body { font: 14px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--fg); margin: 0; padding: 32px; background: #fafafa; }
   main { max-width: 960px; margin: 0 auto; }
   svg { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-  .mono, textarea { font-family: ui-monospace, "Cascadia Code", Consolas, monospace; }
+  .mono { font-family: ui-monospace, "Cascadia Code", Consolas, monospace; }
   .muted { color: var(--muted); }
 
   button { font: inherit; font-weight: 500; display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 16px; border-radius: 8px; border: 1px solid var(--border); background: #fff; color: var(--fg); cursor: pointer; }
@@ -20,7 +21,7 @@
   :focus-visible { outline: 2px solid #a1a1aa; outline-offset: 2px; }
 
   input:not([type=checkbox]), select, textarea { font: inherit; width: 100%; padding: 8px 12px; border: 1px solid var(--border); border-radius: 8px; background: #fff; color: var(--fg); }
-  textarea { resize: vertical; min-height: 64px; }
+  textarea { resize: vertical; min-height: 64px; font-family: ui-monospace, "Cascadia Code", Consolas, monospace; }
   input.switch { appearance: none; margin: 0; width: 36px; height: 20px; border-radius: 999px; background: var(--border); position: relative; cursor: pointer; transition: background .15s; flex: none; }
   input.switch::before { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px #0003; transition: transform .15s; }
   input.switch:checked { background: var(--primary); }
@@ -61,7 +62,7 @@
   .box { display: flex; align-items: center; gap: 24px; margin-top: 16px; padding: 12px 16px; border: 1px solid var(--border); border-radius: 12px; }
   .box label { display: flex; align-items: center; gap: 8px; font-weight: 500; }
   .box select { width: auto; }
-  #hint { font-size: 12px; margin: 6px 0 0; word-break: break-all; }
+  #hint { font-size: 12px; margin: 6px 0 0; overflow-wrap: anywhere; }
   .test { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--border); }
   .test label { font-size: 12px; font-weight: 500; color: var(--muted); }
   .test input { margin-top: 6px; }
@@ -69,16 +70,44 @@
   #result.ok { color: var(--ok); }
   #result.err { color: var(--danger); }
   .buttons { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--border); }
+
+  .brand { display: flex; align-items: center; gap: 12px; margin-bottom: 24px; }
+  .brand img { width: 40px; height: 40px; }
+  .brand h1 { font-size: 20px; margin: 0; }
+  .brand p { margin: 0; }
+  .tools { display: flex; gap: 8px; }
+  button.square { width: 36px; padding: 0; justify-content: center; }
+  .help { margin-top: 24px; }
+  .help summary { font-weight: 600; cursor: pointer; }
+  .help dl { display: grid; grid-template-columns: max-content 1fr; gap: 8px 16px; margin: 16px 0; }
+  .help dt { font-weight: 500; }
+  .help dd { margin: 0; }
+  .help code { font-size: 12px; background: var(--bg-muted); padding: 1px 4px; border-radius: 4px; word-break: break-all; }
+  .help ul { padding-left: 20px; margin: 0; }
+  .credits { text-align: center; font-size: 12px; margin-top: 24px; }
+  .credits a { color: inherit; }
 </style>
 
 <main>
+  <div class="brand">
+    <img src="icon.svg" alt="">
+    <div>
+      <h1>URL Replacer</h1>
+      <p class="muted">Redirect URLs by rules before the request is sent.</p>
+    </div>
+  </div>
   <section class="card">
     <header>
       <div>
         <h1><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/></svg>Rules</h1>
         <p class="muted">Manage URL redirection rules</p>
       </div>
-      <button id="add" class="primary"><svg viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></svg>Add rule</button>
+      <div class="tools">
+        <button id="import" class="square" title="Import rules (JSON)" aria-label="Import rules"><svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12"/></svg></button>
+        <button id="export" class="square" title="Export rules (JSON)" aria-label="Export rules"><svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg></button>
+        <input id="file" type="file" accept=".json,application/json" hidden>
+        <button id="add" class="primary"><svg viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></svg>Add rule</button>
+      </div>
     </header>
     <p class="muted">The first enabled rule that matches will be applied. Drag to reorder.</p>
     <div class="search">
@@ -92,6 +121,27 @@
     <span id="status" class="muted"></span>
     <button id="save" class="primary"><svg viewBox="0 0 24 24"><path d="M15.2 3a2 2 0 0 1 1.4.6l3.8 3.8a2 2 0 0 1 .6 1.4V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M17 21v-7a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v7M7 3v4a1 1 0 0 0 1 1h7"/></svg>Save Changes</button>
   </footer>
+
+      <details class="card help">
+        <summary>How it works</summary>
+        <dl>
+          <dt>Exact</dt><dd>Whole URL must match. <code>https://google.com</code> → <code>https://bing.com</code></dd>
+          <dt>Wildcard</dt><dd><code>*</code> matches anything; use <code>$1</code>, <code>$2</code>… in the destination. <code>https://*.wikipedia.org/wiki/*</code> → <code>https://$1.m.wikipedia.org/wiki/$2</code></dd>
+          <dt>URL pattern</dt><dd><code>{{name}}</code> matches one path segment. <code>https://github.com/{{user}}/{{repo}}</code> → <code>https://gitlab.com/{{user}}/{{repo}}</code></dd>
+          <dt>Regex</dt><dd>RE2 syntax, capture groups as <code>$1</code>… <code>^https://.*\.amazon\.com/dp/([A-Z0-9]{10}).*</code> → <code>https://smile.amazon.com/dp/$1</code></dd>
+        </dl>
+        <ul class="muted">
+          <li>Rules run in Chrome's network stack (declarativeNetRequest) before the request is sent — no page scripts, no data leaves your browser.</li>
+          <li>Rules are checked top to bottom; the first enabled match wins. Drag cards to reorder.</li>
+          <li>A URL that already looks like a rule's destination is never redirected again, preventing loops.</li>
+          <li>Changes take effect after <b>Save Changes</b>. Import replaces the current list; export saves it as JSON.</li>
+        </ul>
+      </details>
+
+      <p class="credits muted">
+        URL Replacer <span id="version"></span> · by Eric Liu ·
+        Icons from <a href="https://lucide.dev" target="_blank" rel="noopener">Lucide</a> (ISC License)
+      </p>
 </main>
 
 <template id="row">
@@ -115,7 +165,7 @@
     <p class="muted" style="margin:4px 0 0">Configure the redirection rule details below.</p>
     <button class="icon close" value="cancel" formnovalidate title="Close"><svg viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
 
-    <label class="field">Name of rule <input name="rname" placeholder="Optional"></label>
+    <label class="field">Name of rule <input name="rname" placeholder="Optional" autofocus></label>
     <label class="field">Source <textarea name="from" required rows="2"></textarea></label>
     <label class="field">Destination <textarea name="to" required rows="2"></textarea></label>
 

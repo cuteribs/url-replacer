@@ -100,6 +100,40 @@ async function save() {
   }
 }
 
+// Untrusted input: keep only known fields with the right types.
+function parseRules(json) {
+  const data = JSON.parse(json);
+  if (!Array.isArray(data)) throw Error('Expected a JSON array of rules');
+  return data.map((r, i) => {
+    const ok = r && Object.hasOwn(HINTS, r.mode) && typeof r.from === 'string' && typeof r.to === 'string' && r.from.trim() && r.to.trim()
+      && (r.name === undefined || typeof r.name === 'string') && (r.enabled === undefined || typeof r.enabled === 'boolean');
+    if (!ok) throw Error(`Rule ${i + 1}: needs mode (exact|wildcard|pattern|regex), from, to`);
+    return { ...(r.name?.trim() && { name: r.name.trim() }), enabled: r.enabled !== false, mode: r.mode, from: r.from.trim(), to: r.to.trim() };
+  });
+}
+
+$('#export').onclick = () => {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(rules, null, 2)], { type: 'application/json' }));
+  a.download = 'url-replacer-rules.json';
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href));
+};
+$('#import').onclick = () => $('#file').click();
+$('#file').onchange = async e => {
+  const file = e.target.files[0];
+  e.target.value = '';
+  if (!file) return;
+  try {
+    rules = parseRules(await file.text());
+    render();
+    setStatus(`Imported ${rules.length} rule(s). Click Save Changes to apply.`);
+  } catch (err) {
+    setStatus(`Import failed: ${err.message}`, true);
+  }
+};
+
+$('#version').textContent = 'v' + chrome.runtime.getManifest().version;
 $('#add').onclick = () => edit(-1);
 $('#save').onclick = save;
 search.oninput = render;
