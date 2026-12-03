@@ -1,22 +1,90 @@
-import { toDnr } from './compile.js';
+import { compile, toDnr, simulate } from './compile.js';
 
 const dnr = chrome.declarativeNetRequest;
-const tbody = document.querySelector('tbody');
-const status = document.getElementById('status');
+const $ = s => document.querySelector(s);
+const list = $('#list'), status = $('#status'), search = $('#search'), dlg = $('#dlg'), f = dlg.querySelector('form').elements;
+const HINTS = {
+  exact: 'e.g. https://google.com → https://bing.com',
+  wildcard: 'e.g. https://*.wikipedia.org/wiki/* → https://$1.m.wikipedia.org/wiki/$2',
+  pattern: 'e.g. https://github.com/{{user}}/{{repo}} → https://gitlab.com/{{user}}/{{repo}}',
+  regex: 'e.g. ^https://.*\\.amazon\\.com/dp/([A-Z0-9]{10}).* → https://smile.amazon.com/dp/$1',
+};
 
-function addRow({ mode = 'exact', from = '', to = '' } = {}) {
-  const tr = document.querySelector('template').content.firstElementChild.cloneNode(true);
-  tr.querySelector('select').value = mode;
-  tr.querySelector('.from').value = from;
-  tr.querySelector('.to').value = to;
-  tr.querySelector('.del').onclick = () => tr.remove();
-  tbody.append(tr);
+let { rules = [] } = await chrome.storage.local.get('rules');
+let editing = -1, dragFrom = -1;
+
+function setStatus(text, err = false) { status.textContent = text; status.className = err ? 'err' : 'muted'; }
+const dirty = () => setStatus('Unsaved changes');
+
+function render() {
+  const q = search.value.toLowerCase();
+  const shown = rules.map((r, i) => [r, i]).filter(([r]) => [r.name, r.from, r.to].join(' ').toLowerCase().includes(q));
+  list.replaceChildren(...shown.map(([r, i]) => {
+    const li = $('#row').content.firstElementChild.cloneNode(true);
+    const on = li.querySelector('.switch');
+    li.querySelector('.name').textContent = r.name || r.from;
+    li.querySelector('.badge').textContent = r.mode;
+    li.querySelector('.from').textContent = li.querySelector('.from').title = r.from;
+    li.querySelector('.to').textContent = li.querySelector('.to').title = r.to;
+    on.checked = r.enabled !== false;
+    li.classList.toggle('off', !on.checked);
+    on.onchange = () => { r.enabled = on.checked; li.classList.toggle('off', !on.checked); dirty(); };
+    li.querySelector('.edit').onclick = () => edit(i);
+    li.querySelector('.del').onclick = () => { rules.splice(i, 1); dirty(); render(); };
+    li.ondragstart = () => dragFrom = i;
+    li.ondragover = e => { e.preventDefault(); li.classList.add('over'); };
+    li.ondragleave = () => li.classList.remove('over');
+    li.ondrop = () => {
+      if (dragFrom >= 0 && dragFrom !== i) { rules.splice(i, 0, ...rules.splice(dragFrom, 1)); dirty(); }
+      dragFrom = -1;
+      render();
+    };
+    return li;
+  }));
+  $('#empty').hidden = shown.length > 0;
 }
 
+function edit(i) {
+  editing = i;
+  const r = rules[i] ?? { mode: 'wildcard', from: '', to: '' };
+  dlg.querySelector('h2').textContent = i < 0 ? 'Add Rule' : 'Edit Rule';
+  f.rname.value = r.name ?? '';
+  f.from.value = r.from;
+  f.to.value = r.to;
+  f.enabled.checked = r.enabled !== false;
+  f.mode.value = r.mode;
+  f.test.value = '';
+  update();
+  dlg.showModal();
+}
+
+const draft = () => ({ name: f.rname.value.trim(), enabled: f.enabled.checked, mode: f.mode.value, from: f.from.value.trim(), to: f.to.value.trim() });
+
+function show(text, cls = '') { $('#result').textContent = text; $('#result').className = 'mono ' + cls; }
+
+function update() {
+  $('#hint').textContent = HINTS[f.mode.value];
+  const r = draft(), url = f.test.value.trim();
+  if (!url || !r.from || !r.to) return show('');
+  try {
+    compile(r);
+    const out = simulate([{ ...r, enabled: true }], url);
+    out ? show('→ ' + out, 'ok') : show('No match');
+  } catch (e) { show(e.message, 'err'); }
+}
+
+dlg.oninput = update;
+dlg.querySelector('form').onsubmit = e => {
+  if (e.submitter?.value === 'cancel') return;
+  const r = draft();
+  try { compile(r); } catch (err) { e.preventDefault(); return show(err.message, 'err'); }
+  if (!r.name) delete r.name;
+  editing < 0 ? rules.push(r) : (rules[editing] = r);
+  dirty();
+  render();
+};
+
 async function save() {
-  const rules = [...tbody.rows]
-    .map(tr => ({ mode: tr.querySelector('select').value, from: tr.querySelector('.from').value.trim(), to: tr.querySelector('.to').value.trim() }))
-    .filter(r => r.from && r.to);
   try {
     const addRules = toDnr(rules, Object.values(dnr.ResourceType));
     for (const r of addRules) {
@@ -26,14 +94,13 @@ async function save() {
     const old = await dnr.getDynamicRules();
     await dnr.updateDynamicRules({ removeRuleIds: old.map(r => r.id), addRules });
     await chrome.storage.local.set({ rules });
-    status.textContent = `Saved ${rules.length} rule(s).`;
+    setStatus(`Saved ${rules.length} rule(s).`);
   } catch (e) {
-    status.textContent = e.message;
+    setStatus(e.message, true);
   }
 }
 
-document.getElementById('add').onclick = () => addRow();
-document.getElementById('save').onclick = save;
-const { rules = [] } = await chrome.storage.local.get('rules');
-rules.forEach(addRow);
-if (!rules.length) addRow();
+$('#add').onclick = () => edit(-1);
+$('#save').onclick = save;
+search.oninput = render;
+render();

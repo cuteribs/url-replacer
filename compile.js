@@ -39,14 +39,26 @@ function guardOf(to) {
   return '^' + parts.map(esc).join('.*') + '$';
 }
 
+// Earlier rules get higher priority, so the first enabled matching rule wins; guards outrank all redirects.
 export function toDnr(rules, resourceTypes) {
+  const n = rules.length;
   return rules.flatMap((r, i) => {
+    if (r.enabled === false) return [];
     let c;
     try { c = compile(r); } catch (e) { throw Error(`Rule ${i + 1}: ${e.message}`); }
     const condition = regexFilter => ({ regexFilter, resourceTypes });
-    const out = [{ id: 2 * i + 1, priority: 1, action: { type: 'redirect', redirect: { regexSubstitution: c.sub } }, condition: condition(c.filter) }];
+    const out = [{ id: 2 * i + 1, priority: n - i, action: { type: 'redirect', redirect: { regexSubstitution: c.sub } }, condition: condition(c.filter) }];
     const guard = guardOf(r.to);
-    if (guard) out.push({ id: 2 * i + 2, priority: 2, action: { type: 'allow' }, condition: condition(guard) });
+    if (guard) out.push({ id: 2 * i + 2, priority: n + 1, action: { type: 'allow' }, condition: condition(guard) });
     return out;
   });
+}
+
+// Mimics DNR in JS (treating RE2 as JS regex): highest-priority match wins, redirect replaces the match.
+// Returns the redirected URL, or null if nothing redirects.
+export function simulate(rules, url) {
+  const hit = toDnr(rules, []).filter(r => new RegExp(r.condition.regexFilter, 'i').test(url)).sort((a, b) => b.priority - a.priority)[0];
+  if (hit?.action.type !== 'redirect') return null;
+  const jsSub = hit.action.redirect.regexSubstitution.replace(/\$/g, '$$$$').replace(/\\(\\|\d)/g, (_, c) => c === '\\' ? '\\' : '$' + c);
+  return url.replace(new RegExp(hit.condition.regexFilter, 'i'), jsSub);
 }
