@@ -3,6 +3,7 @@
   "name": "URL Replacer",
   "version": "1.0.0",
   "description": "Redirect URLs by rules (exact / wildcard / URL pattern / regex) before the request is sent.",
+  "minimum_chrome_version": "93",
   "permissions": ["declarativeNetRequest", "storage"],
   "host_permissions": ["<all_urls>"],
   "options_page": "options.html",
