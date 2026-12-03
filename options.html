@@ -1,0 +1,31 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>URL Replacer</title>
+<style>
+  body { font: 14px system-ui; margin: 2em; }
+  table { border-collapse: collapse; width: 100%; }
+  td, th { padding: 4px; text-align: left; }
+  input { width: 100%; box-sizing: border-box; font-family: monospace; }
+  #status { margin-left: 1em; }
+</style>
+<h1>URL Replacer</h1>
+<p>
+  <b>exact</b> <code>https://google.com</code> → <code>https://bing.com</code> ·
+  <b>wildcard</b> <code>https://*.wikipedia.org/wiki/*</code> → <code>https://$1.m.wikipedia.org/wiki/$2</code> ·
+  <b>pattern</b> <code>https://github.com/{{user}}/{{repo}}</code> → <code>https://gitlab.com/{{user}}/{{repo}}</code> ·
+  <b>regex</b> (RE2 syntax) <code>^https://.*\.amazon\.com/dp/([A-Z0-9]{10}).*</code> → <code>https://smile.amazon.com/dp/$1</code>
+</p>
+<table>
+  <thead><tr><th style="width:8em">Mode</th><th>Source</th><th>Destination</th><th></th></tr></thead>
+  <tbody></tbody>
+</table>
+<template>
+  <tr>
+    <td><select><option>exact</option><option>wildcard</option><option>pattern</option><option>regex</option></select></td>
+    <td><input class="from"></td>
+    <td><input class="to"></td>
+    <td><button class="del" title="Delete">✕</button></td>
+  </tr>
+</template>
+<p><button id="add">Add rule</button> <button id="save">Save</button><span id="status"></span></p>
+<script type="module" src="options.js"></script>
